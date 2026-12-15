@@ -1,0 +1,47 @@
+name: עדכון ליגת העל לייב
+
+# השעות ב-UTC. שעון ישראל הוא UTC+2 בחורף ו-UTC+3 בקיץ.
+#   03:07        - ריצת בוקר
+#   14:37-21:37  - כל שעה בשעות המשחקים, כדי שתוצאה חדשה תיכנס זמן קצר אחרי הסיום
+# הלייב עצמו לא תלוי בריצות האלה: הדפדפן מושך אותו ישירות מאתר מנהלת הליגות.
+on:
+  schedule:
+    - cron: '7 3 * * *'
+    - cron: '37 14-21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: התקנת ספריות
+        run: pip install -r requirements.txt
+      - name: משיכת נתונים מאתר מנהלת הליגות
+        run: |
+          test -f ligat_haal_update.py || { echo "חסר הקובץ ligat_haal_update.py בתיקייה הראשית"; exit 1; }
+          python ligat_haal_update.py --no-open
+      - name: בניית העמוד
+        id: build
+        run: python build_site.py
+      - name: שמירת השינויים
+        if: steps.build.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "עדכון נתונים $(TZ=Asia/Jerusalem date '+%d/%m/%Y %H:%M')"
+          git push
